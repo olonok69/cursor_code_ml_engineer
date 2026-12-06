@@ -7,8 +7,8 @@ comments is there because it cost something.
 > ⚠️ The one file NOT here is `config.env`. It names a bucket, two account profiles and a machine
 > role, and it must never be committed, synced or packaged. Start from
 > [`config.env.example`](./config.env.example) — and read it first, because **that is where the
-> design lives**. Genericising the eleven scripts for this course changed *one line in one file*;
-> everything environment-specific was already in the config.
+> design lives**. Genericising the scripts for this course touched comments (incident
+> references, names) and messages only; everything environment-specific was already in the config.
 
 ## The model in one paragraph
 
@@ -21,20 +21,21 @@ no merge. Everything here exists to make that cost survivable.
 
 | Script | What it does |
 |---|---|
-| `data-pull.sh` | Store → local. Dry-run by default. Snapshots every local file it would replace, into `_prepull/<ts>/`, and prints the undo. Exits 3 on case-colliding keys. |
-| `data-push.sh` | Local → store. Dry-run by default. **Refuses (exit 4)** if a shared hub file moved in the store since this machine last synced. Never uploads another machine's ledger. |
-| `activity.sh` | Who pulled/pushed, per machine, from the append-only ledgers. |
+| `data-pull.sh` | Store → local. Dry-run by default. Runs the **overwrite guard v2** on every file it would replace: a file edited here whose bucket copy is older is **kept** (reported), a file edited on both sides is left as yours and the pull **exits 6** after pulling everything else. Snapshots every local file it does replace, into `_prepull/<ts>/`, and prints the undo. Exits 3 on case-colliding keys, 4 if the guard could not run (usually an expired token). |
+| `data-push.sh` | Local → store. Dry-run by default. Guard v2 classifies **every** key, not only hub files: a file a teammate changed that we did not touch is **skipped as stale**; a file changed on both sides is **refused (exit 4)** — merge by hand, then `--mark-merged <root>/<path>`. `--allow-clobber` exists and is for "the human confirmed ours supersedes theirs", nothing less. Never uploads another machine's ledger or its `.guard-seen/` records. |
+| `activity.sh` | Who pulled/pushed, per machine, from the append-only ledgers, plus each machine's last tool run (and a non-zero exit). |
 | `publisher.sh` | The advisory baton for the single-writer role: `status` / `claim` / `release`. |
 | `identity.sh` | Generates the machine-local `IDENTITY.md` with live checks (account authenticated, bucket reachable, mount present). |
 | `ledger_check.sh` | Append-only check on pull: a line present locally and absent from the incoming copy is a deletion or a clobber. |
 | `validate.sh` | A machine is not set up until this prints `MACHINE READY`. |
 | `mount-data.sh` / `unmount-data.sh` | The **read-only** live view. Never write through a mount. |
-| `_activity_log.sh` | One JSON line per run, to `_activity/<machine>.jsonl`. |
+| `_activity_log.sh` | One JSON line per run, to `_activity/<machine>.jsonl` — sync runs and **tool events** (`tool:atl`, `tool:status-sync`, evidence runs: which machine actually uses which tool, with its exit code). |
+| `_sync_guard.py` | The guard v2 helper (stdlib Python 3.6+, talks to `aws` like the scripts). Per key: did the bucket copy change since this machine last saw it (local base record `.guard-seen/<machine>.tsv`, never synced), and did the local copy? Identical content is never a collision. |
 | `_config_check.sh` | Actionable failure when `config.env` predates the per-root model. |
-| `delete.sh` | **Publisher only, baton held.** Deletes ONE file from the store on purpose and appends a tombstone to `_deletions.jsonl`; `--list`, `--check` (deleted files that came back), `--restore`, `--record-only`. Dry-run by default. |
+| `delete.sh` | **Publisher only, baton held.** Deletes ONE file from the store on purpose and appends a tombstone to `_deletions.jsonl`; `--list`, `--check` (deleted files that came back), `--restore`, `--record-only`, `--find <prefix>` (exact keys) and `--from FILE` (one path per line, one confirmation). A path that is not an exact key is refused — build paths from `--find`, never type them (some OSes put invisible characters in file names). Dry-run by default. |
 | `_deletions.sh` | Sourced by pull, push and `delete.sh`: reads the tombstone list (404 = empty; any other failure = unreadable, never empty), moves tombstoned files aside on pull, excludes them on push. |
 
-## Six things worth reading the code for
+## Seven things worth reading the code for
 
 **1. The guard must cover both directions.** A pull clobbers *you*, and you can be made to notice.
 A push clobbers *your colleague*, and you cannot — the evidence is on a machine you never look at.
@@ -77,6 +78,16 @@ that cannot read the list **refuses** (exit 5), because an unreadable list read 
 the bug it exists to stop. Note the 404 test: an expired SSO token also says "does not exist", so
 only S3's own `NoSuchKey` counts as "no deletions yet".
 
+**7. A pull is a write, too — and a hub-only guard is not a guard.** The first push guard covered a
+handful of shared hub files. In one week a plain per-file sync still reverted teammates' ticket docs
+three times — on files the guard never looked at — and a pull replaced a publisher's deliberately
+unpushed work in a second root. Guard v2 asks two questions of **every** key, in both directions:
+did the bucket copy change since this machine last saw it, and did ours? Only "both" is a conflict,
+and a conflict is never resolved by the tool: the pull keeps yours and exits 6, the push refuses
+and exits 4, and the human merges and marks it (`--mark-merged`). Before it shipped, the guard was
+canaried against a fake `aws` with known-answer cases — the instrument was validated before it was
+trusted.
+
 ## Try it
 
 ```bash
@@ -85,9 +96,11 @@ cp config.env.example config.env     # then edit it
 ./data-pull.sh                       # preview  ->  --go to apply
 ./data-push.sh                       # preview  ->  --go to apply
 ./data-push.sh --root changes        # limit to one root
+./data-push.sh --go --mark-merged changes/<path>   # after merging a refused file by hand
 ./activity.sh                        # who synced, when, per machine
 ./delete.sh <path> "why"             # publisher: preview a deliberate deletion  ->  --go
 ./delete.sh --list                   # what was deleted, by whom, why
+./delete.sh --find changes/<prefix> > list.txt && ./delete.sh --from list.txt "why"   # never type a key
 ```
 
 ⚠️ `--root` is a scope flag, not a speed trick. Measured on the real installation: full sweep 212s,

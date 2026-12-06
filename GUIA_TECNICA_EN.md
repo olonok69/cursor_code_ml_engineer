@@ -469,7 +469,7 @@ All the deep material (11-stage workflow, real end-to-end example, tool-preceden
 Agent = disciplined collaborator; autonomy is earned per-decision. 11 stages chained by **deterministic
 gates**: orient (`kg` skill + history+status) → inbound triage against the **output contract** →
 regression vs pre-existing → investigate with a **deterministic oracle** (before the paid LLM call) →
-**Plan mode** + agreement → Agent mode: TDD RED→GREEN → verify (unit+scoped+regression+contract via the
+**Plan mode** + agreement → Agent mode: TDD RED→GREEN (the RED is frozen: `test_integrity_gate.py`) → verify (unit+scoped+regression+contract via the
 *wrapper* AND inside the deployed image) → document → **sanitize** (`sanitise-diff` skill on
 added lines) → handoff (the agent does **not** push/PR/deploy unless explicitly asked — hook
 `beforeShellExecution`/rules; the human does it) → Bugbot review + persist (`kg-refresh` skill if

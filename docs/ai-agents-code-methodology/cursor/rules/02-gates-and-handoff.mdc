@@ -15,6 +15,11 @@ alwaysApply: true
 1. Failing scoped test first (RED for the right reason).
 2. Minimal code to GREEN.
 3. Full relevant suite green; no silent regressions.
+4. **The author does not move its own goalposts.** Once a test is confirmed RED, record the RED sha; its
+   assertions are frozen. Before claiming GREEN run `python3 data/changes/ai-agent-methodology/scripts/test_integrity_gate.py --base <red-sha>`.
+   A finding means restore the test or stop and ask — only the human adds a `.test-integrity-allow` line, with the reason.
+5. Pure helpers over input shapes: a property test whose generators include the boundary values (empty, one
+   character, token at start/end, maximum length) — plant the bug once and see it go red before trusting it.
 
 ## Outbound gate (before “done”) — five checks
 

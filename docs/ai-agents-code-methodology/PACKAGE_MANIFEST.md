@@ -11,6 +11,7 @@ This file lists all artifacts included in the portable methodology package.
 5. `START_HERE.md`
 6. `TRANSFER_AND_BOOTSTRAP.md`
 7. `NEW_REPO_CONFIGURATION_PLAN.md`
+8. `METHODOLOGY_REVISION.md` — revision `2026-12-06.3` and what changed since the previous one
 
 ## Visual flow
 
@@ -49,11 +50,16 @@ This file lists all artifacts included in the portable methodology package.
 14. `cursor/rules/atlassian.mdc`
 15. `cursor/hooks.json.example`
 16. `cursor/hooks/block-external-git.ps1`
+17. `cursor/skills/preview/SKILL.md` — before/after of a document in the real page (needs local setup; a viewing aid, not a gate)
+18. `cursor/skills/knowledge-capture/SKILL.md` — one-off move of durable knowledge into the shared record
+19. `cursor/rules/no-agent-attribution.mdc` — no agent names or trailers on commits, PRs, comments
+20. `cursor/VERSION.txt` — kit revision; every skill carries the same `version:` line
 
 ## Scripts
 
 1. `scripts/bootstrap-new-repo.ps1.txt` — ledgers + shared templates
 2. `scripts/bootstrap-cursor-repo.ps1.txt` — `.cursor/` rules, skills, MCP, hooks
+3. `scripts/test_integrity_gate.py` + `scripts/test_test_integrity_gate.py` + `scripts/test_integrity_gate_USAGE.md` — frozen-RED gate (stdlib only)
 
 ## Intended use
 

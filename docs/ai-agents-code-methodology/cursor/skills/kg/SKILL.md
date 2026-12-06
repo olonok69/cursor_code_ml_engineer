@@ -1,37 +1,66 @@
 ---
 name: kg
 description: >-
-  History-first ticket knowledge-graph lookup. Use at session start or whenever
-  orienting on a bug/area — before grepping data/changes/. Surfaces related
-  prior tickets and danger zones from the graphify-built index (or STATUS fallback).
+  History-first ticket knowledge-graph lookup — the CodeGraph analog for tickets and
+  lessons. Deterministic neighbours (explain), shortest path between two tickets (path)
+  and node-name discovery (find). Use at session start, BEFORE designing a fix near a
+  known area, or to answer "what relates to X" / "how are A and B connected" — before
+  grepping data/changes/. Falls back to STATUS when there is no graph.
+version: 2026-12-06.3
 ---
 
 # kg — ticket knowledge graph query
 
-## When to use
+Fast, deterministic lookup over the ticket/lessons graph (built by `kg-refresh`, lives under
+the gitignored `data/knowledge-graph/`). No LLM — it reads `output/graph.json` directly.
 
-- Stage **1 Orient** of the methodology.
-- User mentions a ticket id, symptom area, extractor, or “have we seen this before?”.
-- Before broad reads under `data/changes/`.
+## When to use (proactively)
 
-## Procedure
+- Stage **1 Orient** of the methodology, and whenever the user names a ticket id, a symptom
+  area or a component, or asks "have we seen this before?".
+- **Before designing a fix near a known area** — surface the related tickets and the
+  danger-zone cluster you must not regress.
+- **"What relates to X?"** → neighbours. **"How are A and B connected?"** → shortest path.
+  **Exact node name unknown** → `find`.
 
-1. If the repo has knowledge-graph scripts (often under `docs/knowledge-graph/` or `data/knowledge-graph/`), run the local query helper, e.g.:
+## Step 1 — locate the script
 
 ```bash
-# Adjust path to the real script in this repo
-./docs/knowledge-graph/kg_query.sh "<ticket-or-topic>"
+KG=""; d="$PWD"
+while [ "$d" != "/" ]; do
+  if [ -f "$d/data/knowledge-graph/kg_query.sh" ]; then KG="$d/data/knowledge-graph"; break; fi
+  d="$(dirname "$d")"
+done
+[ -n "$KG" ] || echo "No knowledge graph in this repo (data/knowledge-graph/kg_query.sh not found)."
 ```
 
-On Windows PowerShell, prefer the same script via `bash`/`wsl` if that is how the project runs it.
+Course copy: `docs/knowledge-graph/kg_query.sh`. If `KG` is empty, use the **Fallback** and say so.
 
-2. Read **only** the files/nodes the query says to read (related tickets + sharp-edge / danger zone).
-3. Also check live state: `git branch -a`, `gh pr list` (status-first).
-4. Summarize for the human: prior art, locked invariants, suggested base branch — **do not start coding**.
+## Step 2 — run the query
 
-## Fallback (no graph)
+```bash
+bash "$KG/kg_query.sh" <ticket-or-topic>     # neighbours (explain)
+bash "$KG/kg_query.sh" <A> <B>               # shortest path
+bash "$KG/kg_query.sh" find <substring>      # discover node names
+```
 
-If query tools/artifacts are missing:
+On Windows, run the same script through WSL/bash if that is how the project runs it.
+
+- Tokens are fuzzy-matched. Wrong node → `find` for the exact id, then re-query.
+- Needs a **Python 3.10+** that can `import graphify` (the script tries a pinned interpreter
+  first). On a bare machine: `bash "$KG/kg_refresh.sh" bootstrap`, or a venv by hand — never a
+  bare system `pip install` (PEP 668 refuses it). `find` works with plain `python3`.
+- Graph missing or stale → pull first (`day start`). Still stale → file a refresh request
+  (`kg-refresh` skill, contributor path). Only the **publisher** rebuilds.
+
+## Step 3 — use the result
+
+1. Read **only** the ticket docs and `SHARP_EDGES.md` entries the query points to. The graph
+   tells you *what to read*; it does not replace reading them.
+2. Status-first: `git branch -a`, `gh pr list` (read-only), skim `data/changes/STATUS.md`.
+3. Summarise in the output format below — **do not start coding**.
+
+## Fallback (no graph, or the script fails)
 
 1. Search `data/changes/STATUS.md` for the topic / symptom terms.
 2. Open the newest matching `data/changes/<id>/<id>.md`.
@@ -51,3 +80,12 @@ KG / history-first
 - What to read next: …
 - Recommendation: (base / constraints / whether to proceed to triage)
 ```
+
+## Notes
+
+- Freshness: the graph is only as current as the last refresh — a ticket filed this week may not
+  be a node yet; say so if a lookup for a recent ticket comes up empty.
+- The graph reads ticket folders, hub files, topic-folder READMEs and **knowledge items** (each
+  with a `domain`); agent memory is not a source.
+- Confidentiality: node labels can carry customer names → internal only; everything stays under
+  the gitignored `data/`.

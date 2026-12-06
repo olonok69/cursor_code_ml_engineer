@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Validate that THIS machine can use the shared data bucket end-to-end.
-# Safe: touches only s3://$BUCKET/$PREFIX/_validate/<host>/ and cleans up.
+# ⚠️ NOT read-only. Whenever the write profile resolves, it WRITES a probe object to
+# s3://$BUCKET/$PREFIX/_validate/<host>/probe-<pid>.txt, reads it back and deletes it. Nothing else in the
+# bucket is touched and the probe sits outside every synced root, but never describe this script as
+# "read-only" or "safe" (e.g. in an agent brief).
+# Also checks the Atlassian (Jira/Confluence) token in ~/.config/<org>/jira.env when that file exists: one GET to
+# /rest/api/2/myself; the token is never printed; a failure is an info line, not counted in the verdict.
+# Other file: JIRA_ENV_FILE=<path> ./validate.sh
 # Run after install (START_HERE.md § "Setting up a machine"). Exit 0 = all PASS.
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -21,7 +27,7 @@ info(){ printf '        %s\n' "$1"; }
 # write access are separate things: the role says what it may push, WRITE_EXPECTED
 # says whether the credentials currently allow it at all.
 #
-# ⚠️ DEFAULT FLIPPED 0 -> 1 on 2026-09-03, when TCK-1234 landed and the KnowledgeBaseS3
+# ⚠️ DEFAULT FLIPPED 0 -> 1 on 2026-09-03, when TCK-1234 landed and the write
 # role gained bucket write. This is not cosmetic. While the default was 0, a genuine
 # PutObject denial was counted as "expected-denied" and the script still exited 0 — so
 # running it to confirm the new grant would have reported success whether or not the
@@ -115,6 +121,66 @@ else
   info "mount-s3 not installed (optional) — install per §2.2 to enable the read-only mount"
 fi
 
+# 5. Atlassian token (adoption is measured, not assumed). One GET, never prints the token.
+JIRA_ENV_FILE="${JIRA_ENV_FILE:-$HOME/.config/<org>/jira.env}"
+if [[ ! -f "$JIRA_ENV_FILE" ]]; then
+  info "Atlassian token: not checked — $JIRA_ENV_FILE does not exist (only needed for the atlassian skill)"
+elif ! command -v python3 >/dev/null 2>&1; then
+  info "Atlassian token: not checked — python3 is not installed"
+else
+  # The python reads the file itself, so the token never enters this shell's environment or any argv.
+  ATL_OUT="$(python3 - "$JIRA_ENV_FILE" <<'ATLPY'
+import base64, json, sys, urllib.error, urllib.request
+path = sys.argv[1]
+vals = {}
+try:
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            k = k.strip()
+            if k.startswith("export "):
+                k = k[len("export "):].strip()
+            vals[k] = v.strip().strip('"').strip("'")
+except OSError as exc:
+    print("FAIL Atlassian token: cannot read %s (%s) - fix its permissions: chmod 600 %s" % (path, exc.strerror, path))
+    sys.exit(0)
+missing = [k for k in ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN") if not vals.get(k)]
+if missing:
+    print("FAIL Atlassian token: %s lacks %s - add the missing line(s) (format: the atlassian skill, 'Setup (once per machine)')"
+          % (path, ", ".join(missing)))
+    sys.exit(0)
+base = vals["JIRA_BASE_URL"].rstrip("/")
+auth = base64.b64encode(("%s:%s" % (vals["JIRA_EMAIL"], vals["JIRA_API_TOKEN"])).encode()).decode()
+req = urllib.request.Request(base + "/rest/api/2/myself",
+                             headers={"Authorization": "Basic " + auth, "Accept": "application/json"})
+try:
+    with urllib.request.urlopen(req, timeout=20) as r:
+        body = json.loads(r.read().decode("utf-8") or "{}")
+    if body.get("active", True) is False:
+        print("FAIL Atlassian token: the account behind it is deactivated - ask an Atlassian admin")
+    else:
+        print("PASS Atlassian token valid (GET %s/rest/api/2/myself = 200)" % base)
+except urllib.error.HTTPError as exc:
+    if exc.code in (401, 403):
+        print("FAIL Atlassian token rejected (HTTP %d) - create a new API token at "
+              "https://id.atlassian.com/manage-profile/security/api-tokens and replace JIRA_API_TOKEN in %s"
+              % (exc.code, path))
+    else:
+        print("FAIL Atlassian check: HTTP %d from %s - check JIRA_BASE_URL in %s" % (exc.code, base, path))
+except Exception as exc:  # DNS, TLS, timeout, malformed URL
+    print("FAIL Atlassian check: cannot reach %s (%s) - check the network/VPN and JIRA_BASE_URL in %s"
+          % (base, type(exc).__name__, path))
+ATLPY
+)"
+  # A failing token is reported, never a NOT READY verdict: the bucket path does not depend on it (user, 2026-12-06).
+  case "$ATL_OUT" in
+    "PASS "*) ok "${ATL_OUT#PASS }" ;;
+    "FAIL "*) info "Atlassian FAIL (not counted): ${ATL_OUT#FAIL }" ;;
+    *)        info "Atlassian check did not run cleanly (not counted) — re-run: JIRA_ENV_FILE=$JIRA_ENV_FILE ./validate.sh" ;;
+  esac
+fi
+
 # identity card (who am I + role) — reuses identity.sh if present
 if [[ -x ./identity.sh ]]; then echo; ./identity.sh || true; fi
 
@@ -124,7 +190,7 @@ if [[ "$FAIL" -ne 0 ]]; then
   echo "NOT READY ❌ — see failures above"; exit 1
 elif [[ "$EXPECTED" -ne 0 ]]; then
   echo "MACHINE READY ✅ (read-only — $EXPECTED write operation(s) denied as expected)"
-  echo "   Pull works; push does not yet. When the write role lands: log in to its profile and re-run this."
+  echo "   Pull works; push does not yet. When the write role lands: log in with it and re-run this."
   exit 0
 else
   echo "MACHINE READY ✅ (read + write)"; exit 0

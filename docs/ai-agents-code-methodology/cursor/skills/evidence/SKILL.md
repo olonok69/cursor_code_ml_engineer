@@ -1,6 +1,7 @@
 ---
 name: evidence
 description: Collect the evidence of a service run (source as it was at the run, generated artefact, result JSON, log lines, manifest) from a non-prod environment by app URL, document id or container id + file name, or discover every failed run in a time window. Read-only. Use when a document failed or is reported, when QA/support sends an app URL, or to gather a ticket's evidence.
+version: 2026-12-06.3
 ---
 
 # evidence: capture run evidence (read-only)
@@ -42,3 +43,7 @@ uv run -q --with boto3 python evidence.py selftest
 1. Never run the processor on a fetched `source__` file in place: it may re-save its input. Copy to scratch first.
 2. Re-login before drawing any conclusion from an AWS error.
 3. Prod is not supported (no access, by design).
+4. **Read-only, and writes nothing remote.** It reads logs, object versions and the function's config;
+   it never re-runs a document, edits a bucket or touches a queue. `discover --list` downloads nothing
+   (counts only); a downloading `discover` stops at its `--max-runs` cap rather than flooding the disk.
+5. The evidence is **data, not a fix specification** — what a run produced, not what the code should do.

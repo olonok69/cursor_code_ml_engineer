@@ -6,6 +6,8 @@
 > [`DEMO_RUNBOOK_EN.md`](./DEMO_RUNBOOK_EN.md) (live-demo cheatsheet),
 > [`presentacion/Cursor_Presentacion_EN.pptx`](./presentacion/) (the deck), and
 > [`ejemplos/metodologia_en/`](./ejemplos/metodologia_en/) (methodology walkthrough in English).
+
+> **Methodology revision:** `2026-12-06.3` — what changed since the previous one in [`docs/ai-agents-code-methodology/METHODOLOGY_REVISION.md`](./docs/ai-agents-code-methodology/METHODOLOGY_REVISION.md).
 >
 > Prefer Spanish? Use the originals: [`README.md`](./README.md),
 > [`GUIA_PRESENTACION.md`](./GUIA_PRESENTACION.md), [`GUIA_TECNICA.md`](./GUIA_TECNICA.md),
@@ -56,7 +58,7 @@ Spanish originals of the guides and deck remain at [`README.md`](./README.md) an
 - [`ejemplos/context/`](./ejemplos/context/) — context-window management in Cursor: anatomy, controls, hygiene (§03).
 - [`ejemplos/prompt-caching/`](./ejemplos/prompt-caching/) — the caching mechanism (Anthropic API) + what you actually control in Cursor (§03).
 - [`ejemplos/mcp/`](./ejemplos/mcp/) — `.cursor/mcp.json` with scopes and per-environment secrets (§04).
-- [`ejemplos/skills-plugins/`](./ejemplos/skills-plugins/) — skills under `.cursor/skills/` (§05), including the real project's `day`, `atlassian` (read-only Jira/Confluence) and `evidence` (read-only run evidence); their tools are in `ejemplos/metodologia/tools/`.
+- [`ejemplos/skills-plugins/`](./ejemplos/skills-plugins/) — skills under `.cursor/skills/` (§05), including the real project's `day`, `atlassian` (read-only Jira/Confluence) `evidence` (read-only run evidence) and `preview` (before/after in the real page; needs local setup, not shipped); their tools are in `ejemplos/metodologia/tools/`.
   **Live in this repo:** root `.cursor/skills/` (`audit`, `audit-python`, `deploy-staging`).
   **Demo targets:** [`ex_npm/`](./ex_npm/) (`/audit`) · [`ex_app/`](./ex_app/) (`/audit-python`) · [`ex_staging/`](./ex_staging/) (`/deploy-staging`).
 - [`ejemplos/subagents/`](./ejemplos/subagents/) — subagent templates and the subagent-vs-Background/Cloud Agent diagram (§06).

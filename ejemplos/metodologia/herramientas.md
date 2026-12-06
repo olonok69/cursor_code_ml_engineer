@@ -30,6 +30,8 @@ y en qué orden. Eso convierte "tengo MCP instalado" en "el agente tira de la to
 | Tickets / lecciones del área | **Skill `kg`** (o STATUS fallback) | history-first antes de grep |
 | Estado vivo de un ticket / página de la wiki | **Skill `atlassian`** ([`tools/atlassian/`](./tools/atlassian/)) | Solo `GET`, impuesto en el código; tickets y Confluence los escribe la persona (Confluence: plan → diff → OK por página) |
 | Evidencia de una ejecución que falló | **Skill `evidence`** ([`tools/README.md`](./tools/README.md)) | La línea de log es el índice; versión de S3 por ventana de tiempo, no la actual; solo lectura |
+| Un documento antes/después de un fix, en la página real | **Skill `preview`** ([`../skills-plugins/.cursor/skills/preview/SKILL.md`](../skills-plugins/.cursor/skills/preview/SKILL.md)) | Necesita setup local (Docker, fichero de entorno dev, acceso cloud de solo lectura); ayuda visual, no una puerta; los documentos de cliente nunca dentro de `data/` |
+| ¿Se debilitó un test después del RED? | **`test_integrity_gate.py --base <red-sha>`** ([`../../docs/ai-agents-code-methodology/scripts/`](../../docs/ai-agents-code-methodology/scripts/)) | Solo stdlib; detecta asserts eliminados, literales cambiados, skip/xfail añadidos, tests borrados; solo la persona aprueba un debilitamiento, con motivo |
 | Trabajo paralelo independiente | **Task** (explore / generalPurpose) | Sin ensuciar el hilo principal |
 
 ## Instalación y smoke (Cursor / demo WORKSPACE)

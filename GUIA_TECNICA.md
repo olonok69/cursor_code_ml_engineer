@@ -470,7 +470,7 @@ Todo el material profundo (flujo de 11 etapas, ejemplo real end-to-end, prevalen
 Agente = colaborador disciplinado; la autonomía se gana por-decisión. 11 etapas encadenadas por **gates
 deterministas**: orientar (skill `kg` + history+status) → triaje inbound en el **contrato de salida** →
 regresión vs pre-existente → investigar con **oráculo determinista** (antes de la tirada de pago) →
-**Plan mode** + acuerdo → Agent mode: TDD RED→GREEN → verificar (unit+scoped+regresión+contrato vía
+**Plan mode** + acuerdo → Agent mode: TDD RED→GREEN (el RED queda congelado: `test_integrity_gate.py`) → verificar (unit+scoped+regresión+contrato vía
 *wrapper* Y dentro de la imagen desplegada) → documentar → **sanitizar** (skill `sanitise-diff` sobre
 líneas añadidas) → handoff (el agente **no** hace push/PR/deploy salvo petición explícita — hook
 `beforeShellExecution`/rules; el humano lo hace) → revisión Bugbot + persistir (skill `kg-refresh` si

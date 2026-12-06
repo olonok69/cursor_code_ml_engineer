@@ -253,6 +253,22 @@ Two refinements that turned out to matter more than the check itself:
   his day. He had. **Before concluding a teammate skipped a process step, check whether your own
   tooling ate the evidence.**
 
+**Guard v2 — every file, both directions (revision 2026-12-06.3).** A guard over a handful of hub
+files was not enough: a plain per-file sync still reverted teammates' ticket docs three times in one
+week, on files the guard never looked at, and a pull replaced a publisher's deliberately unpushed
+work. The guard now asks two questions of **every** key: did the stored copy change since this
+machine last saw it (a local, never-synced base record per machine), and did ours?
+
+| | store unchanged | store changed |
+|---|---|---|
+| **ours unchanged** | sync as usual | push: **skip as stale** (ours is old) · pull: download |
+| **ours changed** | push: upload · pull: **keep ours**, report | **conflict** — pull keeps ours and **exits 6**; push **refuses, exit 4** |
+
+A conflict is never resolved by the tool: the human diffs, merges, and pushes with
+`--mark-merged <root>/<path>`. Exit 4 with "the guard could not run" is almost always an expired
+token — re-login and retry. The guard was canaried against a fake `aws` with known-answer cases
+before it was trusted.
+
 Course scripts (genericised): [`ejemplos/metodologia/s3-sync/`](../../../ejemplos/metodologia/s3-sync/).
 Routine that drives them: the Cursor [`day` skill](../../../ejemplos/skills-plugins/.cursor/skills/day/SKILL.md)
 (`day start` / `day end` / `day status` / `day baton`). Query the derived index with

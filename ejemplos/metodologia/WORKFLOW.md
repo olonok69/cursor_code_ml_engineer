@@ -21,14 +21,18 @@
 3. **Regresión vs. pre-existente** — repro en baseline previo.
 4. **Investigar** — CodeGraph → Serena → oráculo `_diag_*.py` antes de gastar el modelo en diagnosticar.
 5. **Plan** — **Plan mode** de Cursor; acuerdo humano explícito; opciones rechazadas escritas.
-6. **Implementar** — Agent mode; TDD RED → GREEN; cambio mínimo.
+6. **Implementar** — Agent mode; TDD RED → GREEN; cambio mínimo. Una vez en RED, el test queda
+   **congelado**: quitar un assert, aflojar un valor esperado o añadir skip/xfail necesita la aprobación
+   explícita y registrada de la persona (`test_integrity_gate.py --base <red-sha>`, en
+   [`../../docs/ai-agents-code-methodology/scripts/`](../../docs/ai-agents-code-methodology/scripts/)).
 7. **Verificar** — unit + scoped + regresión; outbound (**cinco checks**): validar el instrumento ·
    wrapper · JSON local (lista de miembros, no total) · imagen Docker · mirar la salida.
 8. **Documentar** — write-once en `data/changes/`.
 9. **Sanitizar** — skill `sanitise-diff` sobre líneas **añadidas** del staged diff.
 10. **Handoff** — el agente **no** hace push/PR/deploy salvo petición explícita (hook
     `block_external` / rules). Prepara rama + handover.
-11. **Revisión bot + persistir** — triage hallazgos; `FOLLOWUPS` / `PLAYBOOK`; skill `kg-refresh` si aplica.
+11. **Revisión bot + persistir** — triage hallazgos; `FOLLOWUPS` / `PLAYBOOK`; cada lección duradera como
+    **ítem de conocimiento** (un fichero, con `domain`) en el registro compartido; skill `kg-refresh` si aplica.
 
 ## Coste por etapa (igual filosofía)
 

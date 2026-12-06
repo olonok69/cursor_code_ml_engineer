@@ -60,6 +60,10 @@ repos).
 - `NEW_REPO_CONFIGURATION_PLAN.md` - phased rollout plan for the first two
    weeks.
 - `PACKAGE_MANIFEST.md` - inventory of all artifacts included in this pack.
+- `METHODOLOGY_REVISION.md` - which revision of the methodology this pack carries
+   (2026-12-06.3) and what changed since the previous one.
+- `scripts/test_integrity_gate.py` - the test-integrity gate (frozen RED
+   tests; see `scripts/test_integrity_gate_USAGE.md`).
 
 ---
 
@@ -211,12 +215,18 @@ You don't need a specific vendor's tools — these are *roles* to fill:
     human's: confirm the real ones, prepare a follow-up fix, dismiss the
     false positives *with a reason*. A bot's finding is a finding — don't
     merge over it unaddressed.
-11. **Persist — close the loop.** Update the central follow-up registry and
-    memory (kept lean — a snapshot and an index, not a transcript); push the
-    new records to the shared trail so the next machine and the next person
-    start from them; and if the investigation produced a reusable lesson,
-    write it into a persistent playbook so the same rabbit hole isn't
-    re-walked.
+11. **Persist — close the loop.** Update the central follow-up registry; write
+    every durable lesson, constraint, decision or convention the work produced
+    into the **shared knowledge record** — one file per item under
+    `data/changes/knowledge/<owner>/` — and push it, so the next machine and the
+    next person start from it. Agent memory keeps only personal, in-flight state
+    (kept lean — a snapshot and an index, not a transcript); anything someone
+    else would be worse off not knowing never lives only in one person's memory.
+    `day end` asks for it every day (2026-10-31; design:
+    `data/changes/knowledge-capture/design.md`). Each item says which **domain** it
+    serves — `[product]`, `[methodology]`, or both when a reader of each would be
+    worse off without it — so the knowledge graph can keep both and still let a
+    product question leave the methodology out.
 
 ---
 
@@ -231,12 +241,15 @@ someone.
 | **History-first AND status-first** | Query the index of the written record, read the relevant records in full, *and* check the live branch/PR state before acting | Rework from wrong base / duplicated in-flight work |
 | **Treat the system as a black box with an output contract** | Verify behaviour at the interface the consumer sees, not internal implementation | "Looks right internally" but the consumer still sees the bug |
 | **Regression vs. pre-existing** | Reproduce on the pre-change state before owning (or dismissing) a defect | Taking blame for an old bug, or waving off a real one, without proof |
-| **Generic solutions only** | Fix the *class* of input, not the one reported case | A patch that fixes the demo and breaks the next customer |
+| **Generic solutions only** | Fix the *class* of input, not the one reported case; for a pure helper over input shapes, a property test whose generators include the boundary values states the class directly | A patch that fixes the demo and breaks the next customer |
 | **Two-phase verification** | Inbound triage *before* code; outbound contract reproduction *before* handover | Working on a downstream bug; shipping an unverified "fix" |
 | **Test-first, zero regressions** | RED → GREEN; full suite green before "done" | Silent regressions; tests that prove nothing because they never failed |
+| **The author does not move its own goalposts** | Once a test is confirmed RED its assertions are frozen; removing an assert, loosening an expected value or adding skip/xfail in the GREEN step needs the human's explicit approval, said out loud and recorded in the allow-list; the test-integrity gate enforces it | A green suite that passes because the test was weakened, not because the code was fixed |
 | **Deterministic check before paid run** | Confirm the hypothesis with a free, repeatable oracle; spend only to verify the finished fix | Burning time/money chasing the wrong cause; non-reproducible "evidence" |
 | **Evidence before claims** | Never say "fixed/passing" without showing the command output | Confident false "done" — the most corrosive AI failure mode |
-| **Validate the instrument** | Any diagnostic that informs a ship decision is first run on a known-answer case; never wrap the measurement in a catch-all that returns "no" | A broken probe reporting a confident, uniform result that reads exactly like evidence |
+| **Validate the instrument** | Any diagnostic that informs a ship decision is first run on a known-answer case; never wrap the measurement in a catch-all that returns "no". **Canary the negative, not just the positive** — a clean result ("nothing found", "no regressions", "nothing to replace") is the reading that must be proven capable of changing. An instrument that *cannot* report a problem is indistinguishable from one reporting there is none | A broken probe reporting a confident, uniform result that reads exactly like evidence |
+| **Make an overwrite reversible before you make it** | Any bulk operation that can replace local work snapshots what it is about to replace, prints the list, and states the undo command | Work destroyed by a routine sync that reported success — the loss is silent, and discovered days later if at all |
+| **A name is not an identity across system boundaries** | Before syncing between two systems, ask whether each treats names identically — case, Unicode normalisation, path separators, length limits | Two records one system considers distinct collapse into one on the other, and every transfer picks a winner at random |
 | **Composition, not totals** | Assert on the list of items produced, not on how many; use a delta against a baseline where the fix has a direction | A count that matches the expectation while an item is silently missing inside it |
 | **Say what a gate cannot show** | If the reference set can't exercise the change, state that the run proves no-regression only, and name what carries the correctness evidence | A structurally-incapable gate reported as validation |
 | **Verify in the shipping artifact** | Re-run the contract reproduction inside the container/bundle that deploys, and look at the rendered output | "Green on my machine" shipping an environment-only defect |
@@ -255,12 +268,32 @@ someone.
 
 ---
 
+## The failure that looks like success
+
+The most expensive failures in this methodology are not wrong answers — those get
+argued with. They are **instruments that report success while doing nothing.** A guard
+whose check silently never runs. A counter whose pattern never matches. A lock whose
+read failure is swallowed into "unlocked". Each produces a confident, plausible,
+uniform result that reads exactly like evidence.
+
+They are invisible to code review, because the code looks correct. They are invisible
+to tests, because the test asserts the same wrong thing. They are visible only to a
+**known-answer canary**: a case where you already know what the instrument must say,
+run through the instrument, with the answer compared.
+
+The discipline is therefore not "write careful checks". It is: **every check that gates
+a decision is itself checked, against a case that would fail it.** If you cannot
+construct that case, you do not have a gate — you have a comment.
+
+---
+
 ## Why this works (the short version)
 
 AI agents fail in predictable ways: they are **over-eager** (act before
 aligning), **over-fitting** (solve the example, not the problem),
 **over-confident** (claim success without proof), and **forgetful** (lose
-context between sessions). The methodology is just the minimal set of gates
+context between sessions). To those four add a fifth that belongs to the *tools*
+rather than the agent: **instruments that cannot fail**, covered above. The methodology is just the minimal set of gates
 that neutralises each of those — a *plan gate*, a *generality bar*, a
 *verification gate*, and a *durable memory*. Everything else is detail.
 

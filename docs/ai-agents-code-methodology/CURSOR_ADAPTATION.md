@@ -36,7 +36,7 @@ If you keep only five rules, keep **1–5**. Add **6–7** as soon as you share 
 | Hard gates (block push, etc.) | Hooks + `settings.local.json` allowlist | `.cursor/hooks.json` + `beforeShellExecution` / `beforeMCPExecution` |
 | Plan gate | Plan mode | Cursor **Plan** mode — same discipline: no production code until agreed |
 | Parallel exploration | Subagents / Agent Teams | Cursor **Task** / subagents (`explore`, `generalPurpose`, …) |
-| Persistent memory | `~/.claude` memory corpus | Lean snapshot in `data/changes/` + optional Cursor memories; **write-once** still applies |
+| Persistent memory | `~/.claude` memory (personal, in-flight only) | In-flight state lives in your own notes/plans; Cursor Memories, where your version has them, are not a home for durable knowledge (the source kit records Memories as removed in Cursor 2.1 while this course's guides still describe them — to re-verify against your version). **Durable knowledge for both tools → `data/changes/knowledge/<owner>/`, one file per item, written by `day end`**, each tagged `domain: [product]`, `[methodology]` or both; **write-once** still applies |
 | Headless / CI compose | `claude -p` | Cursor SDK / Automations when needed — not required for the daily 11-step loop |
 | External git/PR | Often delegated *to* Cursor | If Cursor *is* the agent: **rules + hooks** enforce “prepare, don’t push unless asked” |
 
@@ -49,17 +49,17 @@ roles as in the Claude Code setup — they speak MCP in both products.
 
 | # | Stage | Cursor practice | Preferred tools |
 |---|---|---|---|
-| 1 | Orient | Session start: load rules → read `STATUS.md` → query ticket index → `git`/`gh` live state | Skill `kg` / `kg_query` · ledgers · Shell |
-| 2 | Inbound triage | Reproduce symptom at **output contract** before any edit | Playwright MCP · browser · contract fixture |
+| 1 | Orient | Session start: skill `day start` (kit check, pull, briefing) → read `STATUS.md` → query ticket index → `git`/`gh` live state; read-only tracker/wiki status if needed | Skills `day`, `kg`, `atlassian` (read-only) · ledgers · Shell |
+| 2 | Inbound triage | Reproduce symptom at **output contract** before any edit; gather the failed run's evidence first | Skills `evidence` (read-only), `preview` (needs local setup) · Playwright MCP · contract fixture |
 | 3 | Provenance | Repro on pre-change baseline; classify regression vs pre-existing | Shell + git · same contract harness |
 | 4 | Investigate | Cheap deterministic oracle before expensive model diagnosis | CodeGraph → Serena → `_diag_*.py` / parser |
 | 5 | Plan | Switch to **Plan** mode; present options; get explicit agreement | Plan mode · write plan into issue note |
-| 6 | Implement | Agent mode; TDD RED → GREEN; minimal diff | Editor tools · pytest / local test runner |
+| 6 | Implement | Agent mode; TDD RED → GREEN; minimal diff. Once RED, the test is frozen: no removed asserts, loosened expected values or added skip/xfail without the human's recorded approval (test-integrity gate, `--base <red-sha>`). Pure input-shape helpers get a property test with boundary values in the generators, canaried with a planted bug (add `hypothesis` as a dev dependency if your repo does not have it yet) | Editor tools · pytest / local test runner · `scripts/test_integrity_gate.py` |
 | 7 | Verify | Unit + scoped + full suite; outbound gate ×5 (canary instrument · contract via last writer · member list not totals · shipping artifact · look at output) | Tests · Playwright · Docker |
 | 8 | Document | Write-once: issue note, STATUS pointer, QA, handover | Templates under `data/changes/` |
 | 9 | Sanitise | Scan **added** staged lines for names/IDs/secrets/attribution | Skill `sanitise-diff` · hook optional |
 | 10 | Hand off | Prepare branch + handover; **do not** push/PR/deploy unless human explicitly asks | Rules + `block-external-git` hook |
-| 11 | Review + persist | Triage bot findings; update FOLLOWUPS / PLAYBOOK; refresh ticket graph | `gh` · skill `kg-refresh` |
+| 11 | Review + persist | Triage bot findings; update FOLLOWUPS / PLAYBOOK; write each durable lesson as a knowledge item (with its domain); `day end`; refresh ticket graph | `gh` (read) · skills `day`, `kg-refresh`, `knowledge-capture` (one-off) |
 
 Cost concentration stays the same as in [`ejemplos/metodologia/WORKFLOW.md`](../../ejemplos/metodologia/WORKFLOW.md):
 cheap fact-finding in 1–4 and 9; expensive inference in 5–7.
@@ -228,6 +228,7 @@ Define once; keep in the working agreement + rules:
     01-tool-prevalence.mdc
     02-gates-and-handoff.mdc
     atlassian.mdc            # agent-requested: read-only Jira/Confluence
+    no-agent-attribution.mdc # no agent names/trailers on commits, PRs, comments
   skills/
     kg/SKILL.md
     kg-refresh/SKILL.md
@@ -236,6 +237,8 @@ Define once; keep in the working agreement + rules:
     day/SKILL.md
     atlassian/SKILL.md       # read-only tracker/wiki
     evidence/SKILL.md        # read-only run-evidence capture
+    preview/SKILL.md         # before/after view of a parsed document (needs local setup)
+    knowledge-capture/SKILL.md  # one-off: move durable knowledge into the shared record
   hooks.json               # optional hard gates
   hooks/
     block-external-git.ps1
@@ -244,7 +247,8 @@ data/
     STATUS.md
     FOLLOWUPS.md
     SHARP_EDGES.md
-    ai-agent-methodology/   # this pack
+    ai-agent-methodology/   # this pack (scripts/test_integrity_gate.py: frozen-RED gate)
+    knowledge/<owner>/      # durable knowledge items, one file each, with a domain
     <issue-id>/
       <issue-id>.md
       _handover.md

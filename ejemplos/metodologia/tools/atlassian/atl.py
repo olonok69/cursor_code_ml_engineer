@@ -245,4 +245,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # One line per run in this machine's activity ledger (tools/activity_ledger.py). Optional: a copy of this
+    # file outside data/changes/tools (e.g. installed with a skill kit) runs without it.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    try:
+        from activity_ledger import run_main
+    except ImportError:
+        sys.exit(main())
+    sys.exit(run_main("atl", main))

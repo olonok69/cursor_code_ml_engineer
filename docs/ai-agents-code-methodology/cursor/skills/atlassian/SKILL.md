@@ -5,6 +5,7 @@ description: >-
   file against a page), via the Atlassian REST token. Read-only. Use when a ticket's live status, links or
   comments are needed, to export a ticket's XML into its data/changes/<ticket>/ folder, or to compare a local
   doc with its Confluence page.
+version: 2026-12-06.3
 ---
 
 # atlassian: read-only Jira + Confluence
@@ -64,4 +65,5 @@ into a chat or a file under `data/`. The same token reads Confluence. Check it w
      when the user explicitly asks for that page to be updated. Apply refuses if the token, the body file or the live
      page version changed since the plan, and reads the page back.
 2. **Never print, paste or log the token**, nor the contents of `jira.env`.
+   Each person uses **their own** token; never share one between people or use a team account.
 3. **Cite tickets by key.** Outward text cites case tags and ticket keys, never local file paths.

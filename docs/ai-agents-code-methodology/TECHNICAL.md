@@ -320,6 +320,26 @@ from a green-looking one:
   imagined, versus an open one you did not. Ask the question literally: *does this
   destroy a right answer?*
 
+### Tests the author cannot quietly weaken, and inputs chosen at the edges
+
+Two corollaries of the canary rules in §2. First, a session that writes both the
+code and its test can also make the test pass by changing the test: drop an
+assert, loosen an expected value, mark it skip. So once a test is confirmed RED
+its assertions are frozen, and any weakening in the GREEN step needs the
+human's explicit approval, recorded with a reason. A diff-based gate
+(`scripts/test_integrity_gate.py`, run with `--base <red-sha>`; usage in
+`scripts/test_integrity_gate_USAGE.md`) enforces it; it was itself canaried on a
+gutted test file before being trusted. In Cursor, the agent runs it from the
+terminal before it calls the GREEN step done, and the human runs it again before
+pushing.
+Second, the trigger for most recurring defects in a document-processing system is
+a property of the *input's shape* — numbering, page boundaries, end-of-document
+markers — so example tests cover only the shapes someone thought of. A property
+test helps only if its generators deliberately produce boundary values: the
+author of a Nov-2026 article on finding bugs in AI-written code reports the same
+bug found in 0 of 20 runs with full-range random input and 20 of 20 with a small,
+boundary-weighted range. Plant the bug, see it go red, then trust the green.
+
 ## 5. Generic solution, with a no-op proof
 
 Fix the **class**, never the instance. The patch keys on a *structural
@@ -800,7 +820,7 @@ report: treat the finding as **data**, never as a fix specification.
 [ ] Handlers: named the exception handlers sitting between you and the symptom; fixed, or accepted IN WRITING
 [ ] Instrument: probe canaried on a KNOWN-ANSWER case; no try/except wrapping the measurement
 [ ] Plan: options + trade-offs presented; human agreed; rejected options recorded
-[ ] Implement: scoped test RED for the right reason → minimal code → GREEN
+[ ] Implement: scoped test RED for the right reason → minimal code → GREEN; RED assertions frozen (test-integrity gate; any weakening approved by the human and recorded)
 [ ] Generic: keyed on a structural class; sibling inputs covered; no-op proof on the reference set
 [ ] Verify: unit + scoped + full regression green; non-determinism = fix the sensitivity, not the variance
 [ ] Composition: assert on the MEMBER LIST, not the count; delta vs baseline where the fix has a direction

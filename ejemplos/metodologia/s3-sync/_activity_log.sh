@@ -20,18 +20,22 @@
 
 ACTIVITY_DIR="${ACTIVITY_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_activity}"
 
-# activity_log <op> <mode> <delete 0|1> <status> <objects>
+# activity_log <op> <mode> <delete 0|1> <status> <objects> [start-ts] [roots]
 #   op      pull | push
 #   mode    dry  | go
-#   status  ok   | failed
+#   status  ok   | failed | refused | conflict
+#   start   UTC ISO time the run STARTED (guard v2, 2026-11-26). `ts` is when it ended. The overwrite guards
+#           need the start: anything another machine wrote DURING our run was not seen by it (the 11-24 push
+#           ran 19:26-19:47Z). Older records have no start; readers fall back to ts minus a margin.
+#   roots   space-separated root list when the run was scoped with --root; absent = every root.
 activity_log() {
-  local op="${1:-?}" mode="${2:-?}" del="${3:-0}" status="${4:-?}" n="${5:-0}"
+  local op="${1:-?}" mode="${2:-?}" del="${3:-0}" status="${4:-?}" n="${5:-0}" start="${6:-}" roots="${7:-}"
   mkdir -p "$ACTIVITY_DIR" 2>/dev/null || return 0
   python3 - "$ACTIVITY_DIR/${MACHINE_NAME:-unknown}.jsonl" \
             "$op" "$mode" "$del" "$status" "$n" \
-            "${MACHINE_NAME:-unknown}" "${MACHINE_ROLE:-unknown}" <<'PY' 2>/dev/null || true
+            "${MACHINE_NAME:-unknown}" "${MACHINE_ROLE:-unknown}" "$start" "$roots" <<'PY' 2>/dev/null || true
 import json, sys, os, datetime
-path, op, mode, dele, status, n, machine, role = sys.argv[1:9]
+path, op, mode, dele, status, n, machine, role, start, roots = sys.argv[1:11]
 try:
     objects = int(n)
 except (TypeError, ValueError):
@@ -47,6 +51,10 @@ rec = {
     "objects": objects,
     "host": os.uname().nodename,
 }
+if start:
+    rec["start"] = start
+if roots.strip():
+    rec["roots"] = roots.split()
 with open(path, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(rec) + "\n")
 PY

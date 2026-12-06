@@ -30,6 +30,8 @@ and in what order. That turns "I have MCP installed" into "the agent pulls the r
 | Tickets / lessons in the area | **Skill `kg`** (or STATUS fallback) | history-first before grep |
 | Live ticket status / a wiki page | **Skill `atlassian`** ([`../metodologia/tools/atlassian/`](../metodologia/tools/atlassian/)) | GET only, enforced in code; tickets and Confluence are written by the person (Confluence: plan → diff → OK per page) |
 | Evidence of a failed run | **Skill `evidence`** ([`../metodologia/tools/README.md`](../metodologia/tools/README.md), Spanish) | The log line is the index; S3 version chosen by time window, not the current one; read-only |
+| A document before/after a fix, in the real page | **Skill `preview`** ([`../skills-plugins/.cursor/skills/preview/SKILL.md`](../skills-plugins/.cursor/skills/preview/SKILL.md)) | Needs local setup (Docker, dev env file, read-only cloud access); a viewing aid, not a gate; customer documents never inside `data/` |
+| A test weakened after RED? | **`test_integrity_gate.py --base <red-sha>`** ([`../../docs/ai-agents-code-methodology/scripts/`](../../docs/ai-agents-code-methodology/scripts/)) | Stdlib only; flags removed asserts, changed literals, added skip/xfail, deleted tests; only the human approves a weakening, with a reason |
 | Independent parallel work | **Task** (explore / generalPurpose) | Without cluttering the main thread |
 
 ## Install and smoke (Cursor / WORKSPACE demo)

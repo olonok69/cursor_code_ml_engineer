@@ -5,12 +5,22 @@
 #   ./data-push.sh            # dry-run preview (safe; shows what WOULD upload)
 #   ./data-push.sh --go       # actually upload
 #   ./data-push.sh --go --delete   # also remove S3 objects deleted locally
+#   ./data-push.sh --mark-merged changes/<ticket>/x.md   # after merging a refused file by hand (guard v2)
 #
 # --delete makes S3 mirror local exactly; omit it to only add/update (safer
 # when teammates may have pushed files you don't have locally).
 set -euo pipefail
 cd "$(dirname "$0")"
+# When this run STARTED (guard v2). Logged as `start` in the ledger: the next run's guards treat bucket writes
+# after this instant as unseen, including those made by another machine while this run was still going.
+SYNC_START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 source ./config.env
+# Never synced, whatever the local config.env says (added 2026-10-31, knowledge capture).
+# config.env is per machine and NOT synced, so a filter kept only there would leave every
+# machine that missed the edit publishing these. Keeping it in the synced script closes that.
+#   */_capture/*  — a person's local capture inventory/report: names memory files, plans, branches.
+#   s3-sync/.guard-seen/*  — this machine's overwrite-guard base records (guard v2): per machine, never shared.
+LOCAL_ONLY_ARGS=( --exclude "*/_capture/*" --exclude "_capture/*" --exclude "s3-sync/.guard-seen/*" )
 # Actionable failure when config.env predates the per-root sync model (2026-09-04).
 [[ -r ./_config_check.sh ]] && source ./_config_check.sh
 # Per-machine append-only record of this run (2026-09-16). Never fails the sync.
@@ -22,19 +32,25 @@ DRYRUN="--dryrun"
 DELETE=""
 ALLOW_CLOBBER=0
 ONLY_ROOTS=()
+MARK_MERGED=()
 _next_is_root=0
+_next_is_merged=0
 for a in "$@"; do
   if [[ "$_next_is_root" -eq 1 ]]; then ONLY_ROOTS+=( "$a" ); _next_is_root=0; continue; fi
+  if [[ "$_next_is_merged" -eq 1 ]]; then MARK_MERGED+=( "$a" ); _next_is_merged=0; continue; fi
   case "$a" in
     --go)     DRYRUN="" ;;
     --delete) DELETE="--delete" ;;
     --allow-clobber) ALLOW_CLOBBER=1 ;;
     --root)   _next_is_root=1 ;;
     --root=*) ONLY_ROOTS+=( "${a#--root=}" ) ;;
+    --mark-merged)   _next_is_merged=1 ;;
+    --mark-merged=*) MARK_MERGED+=( "${a#--mark-merged=}" ) ;;
     *) echo "unknown arg: $a" >&2; exit 2 ;;
   esac
 done
 if [[ "$_next_is_root" -eq 1 ]]; then echo "--root needs a value" >&2; exit 2; fi
+if [[ "$_next_is_merged" -eq 1 ]]; then echo "--mark-merged needs <root>/<path>" >&2; exit 2; fi
 
 # --root restricts the sweep to the named root(s). `changes` is the only one that moves day
 # to day, and a bare run stats all 18.
@@ -132,7 +148,8 @@ _act_finish() {
   if declare -f activity_log >/dev/null 2>&1; then
     activity_log "push" "$([[ -n "$DRYRUN" ]] && echo dry || echo go)" \
                  "$([[ -n "$DELETE" ]] && echo 1 || echo 0)" \
-                 "$_act_status" "$(activity_count "$ACTLOG")"
+                 "$_act_status" "$(activity_count "$ACTLOG")" \
+                 "$SYNC_START" "${ONLY_ROOTS[*]+${ONLY_ROOTS[*]}}"
     # ⚠️ Now re-upload the ledger. The sync above uploaded it BEFORE this record existed, so
     # the bucket copy never contains the push that carried it — which means teammates could
     # see every dry run and never the real push. Measured 2026-09-17: a colleague's first
@@ -145,6 +162,9 @@ _act_finish() {
     fi
   fi
   rm -f "$ACTLOG"
+  rm -f "${DELETIONS_FILE:-}" "${DELETIONS_FILE:-}".keys.* 2>/dev/null   # deletion list + bucket-listing caches
+  [[ -n "${GUARD_TMP:-}" ]] && rm -rf "$GUARD_TMP"
+  return 0
 }
 trap _act_finish EXIT
 
@@ -200,7 +220,8 @@ for line in open(sys.argv[1], encoding="utf-8"):
         continue
     # Only a real transfer proves we SAW the bucket state. A dry run touches nothing.
     if r.get("mode") == "go" and r.get("status") == "ok" and r.get("op") in ("pull", "push"):
-        ts = (r.get("ts") or "")[:19]
+        # Guard v2: the START of the run when recorded — a bucket write during our run was not seen by it.
+        ts = (r.get("start") or r.get("ts") or "")[:19]
         if ts > best:
             best = ts
 print(best)
@@ -208,10 +229,15 @@ PY
 }
 
 hub_overwrite_guard() {
+  # No --go sync on record (a renamed machine, a new joiner, a ledger holding only dry runs) means
+  # we cannot know which bucket copies we have seen. Treat every one as unseen: the content check
+  # below still lets a byte-identical copy through, and anything that differs is refused. Skipping
+  # here instead let a first push overwrite every hub file unchecked.
   local since; since="$(_last_own_sync_ts)"
+  local since_label="$since"
   if [[ -z "$since" ]]; then
-    echo ">>> hub guard: no recorded --go sync for '$MACHINE_NAME' yet — cannot tell what we have seen; skipping."
-    return 0
+    since_label="none"
+    echo ">>> hub guard: no recorded --go sync for '$MACHINE_NAME' — every hub file that differs from the bucket will be refused."
   fi
 
   # The multi-author files. LEDGERS comes from config.env; the rest are hub files that
@@ -236,7 +262,7 @@ hub_overwrite_guard() {
     etag="$(awk '{print $2}' <<<"$head" | tr -d '"')"
     if [[ -z "$bm" || "$bm" == "None" ]]; then continue; fi
     bm="${bm:0:19}"
-    if [[ ! "$bm" > "$since" ]]; then continue; fi             # we have seen this copy
+    if [[ -n "$since" && ! "$bm" > "$since" ]]; then continue; fi   # we have seen this copy
 
     # ⚠️ The timestamp alone gives a FALSE POSITIVE on the commonest case there is: you pulled
     # the newer copy minutes ago and hold it byte-for-byte, but your ledger has no record of a
@@ -250,7 +276,7 @@ hub_overwrite_guard() {
       lmd5="$(_md5 "$LOCAL_DATA/$rel")"
       if [[ -n "$lmd5" && "$lmd5" == "$etag" ]]; then continue; fi   # identical: nothing to lose
     fi
-    collided+=( "$rel  (bucket $bm  >  our last sync $since)" )
+    collided+=( "$rel  (bucket $bm  >  our last sync $since_label)" )
   done
 
   if [[ ${#collided[@]} -eq 0 ]]; then return 0; fi
@@ -259,6 +285,10 @@ hub_overwrite_guard() {
   echo "⛔ REFUSED: ${#collided[@]} shared hub file(s) changed in the bucket since this machine last synced." >&2
   printf '     %s\n' "${collided[@]}" >&2
   echo "" >&2
+  if [[ -z "$since" ]]; then
+    echo "   This machine has no recorded --go sync, so it has never been shown these copies." >&2
+    echo "   Pull first (./data-pull.sh --go — it snapshots what it replaces), merge, then push." >&2
+  fi
   echo "   Someone else edited them after you last pulled. Pushing now would REPLACE their" >&2
   echo "   version with yours — silently, and with no snapshot on this side." >&2
   echo "   These are shared files: the answer is a MERGE, not a winner." >&2
@@ -273,6 +303,11 @@ hub_overwrite_guard() {
 
 if [[ "$ALLOW_CLOBBER" -eq 1 ]]; then
   echo ">>> hub guard: DISABLED by --allow-clobber."
+elif [[ -r ./_sync_guard.py ]] && command -v python3 >/dev/null 2>&1; then
+  # Guard v2 (below) covers the hub files too, with one difference the user chose on 2026-11-26: a hub file the
+  # bucket changed that we NEVER touched is skipped and reported like any other stale file, not refused. A hub file
+  # edited on both sides is still refused with exit 4. This function stays as the fallback when v2 cannot run.
+  :
 elif ! hub_overwrite_guard; then
   # A dry run uploads nothing, so it reports and continues; only a real push is stopped.
   if [[ -z "$DRYRUN" ]]; then
@@ -314,8 +349,25 @@ if declare -f deletions_fetch >/dev/null 2>&1; then
 fi
 declare -f reconcile_refresh_queue >/dev/null 2>&1 && reconcile_refresh_queue "$DRYRUN"
 KG_RESTRICTED=0
-for root in "${SYNC_ROOTS[@]}"; do
-  DEL_EXCL=(); [[ $DEL_OK -eq 1 ]] && deletions_exclude_args "$root"
+KG_ALLOWED=""
+
+# Deletion excludes for one root (sets DEL_EXCL). Aborts the push if they cannot be built.
+_del_for_root() {
+  DEL_EXCL=()
+  if [[ $DEL_OK -eq 1 ]]; then
+    deletions_exclude_args "$1" push || {
+      echo "⛔ deletion excludes for $1 failed — aborting push." >&2
+      exit 1
+    }
+  fi
+}
+
+# _root_args <root>  ->  ROOT_ARGS (every filter this root's sync uses, in order) + ROOT_RESTRICTED (0|1).
+# Guard v2 (2026-11-26): built ONCE per root and used by both the guard pass and the sync pass, so the guard
+# classifies exactly the files the sync would upload — never a file the filters already keep out.
+_root_args() {
+  local root="$1" fvar
+  ROOT_ARGS=(); ROOT_RESTRICTED=0
   # ⚠️ A contributor is blocked from publishing the GRAPH, never from the refresh QUEUE.
   # refresh_queue/ is the contributor loop's mailbox: kg_refresh.sh writes the request there
   # and the whole coordination model depends on it reaching the bucket. Skipping the root
@@ -323,14 +375,16 @@ for root in "${SYNC_ROOTS[@]}"; do
   # request — created locally, never pushed, publisher never sees it. Caught by simulating
   # the loop, not by reading the code. One file per request, distinct keys, so it is safe
   # under last-writer-wins; --delete is never applied here.
-  if [[ "$root" == "knowledge-graph" ]] && ! kg_push_allowed; then
-    echo ">>> $root  (refresh_queue/ only — the publisher owns the rest)"
-    aws s3 sync "$LOCAL_DATA/$root" "s3://$BUCKET/$PREFIX/$root" \
-      --profile "$SYNC_PROFILE" --region "$REGION" \
-      --exclude "*" --include "refresh_queue/*" "${JUNK_ARGS[@]}" ${DEL_EXCL[@]+"${DEL_EXCL[@]}"} \
-      $DRYRUN | tee -a "$ACTLOG"
-    KG_RESTRICTED=1
-    continue
+  if [[ "$root" == "knowledge-graph" ]]; then
+    if [[ -z "$KG_ALLOWED" ]]; then
+      if kg_push_allowed; then KG_ALLOWED=1; else KG_ALLOWED=0; fi
+    fi
+    if [[ "$KG_ALLOWED" -eq 0 ]]; then
+      ROOT_ARGS=( --exclude "*" --include "refresh_queue/*" "${JUNK_ARGS[@]}" "${LOCAL_ONLY_ARGS[@]}"
+                  ${DEL_EXCL[@]+"${DEL_EXCL[@]}"} )
+      ROOT_RESTRICTED=1
+      return 0
+    fi
   fi
   fvar="FILTERS_${root//-/_}"
   # `declare -n` (nameref) is bash 4.3+. Stock macOS ships bash 3.2, where it is an
@@ -360,15 +414,170 @@ for root in "${SYNC_ROOTS[@]}"; do
     push_only=( --exclude "s3-sync/_activity/*.jsonl"
                 --include "s3-sync/_activity/${MACHINE_NAME}.jsonl" )
   fi
-
-  echo ">>> $root"
-  aws s3 sync "$LOCAL_DATA/$root" "s3://$BUCKET/$PREFIX/$root" \
-    --profile "$SYNC_PROFILE" --region "$REGION" \
-    ${filters[@]+"${filters[@]}"} "${JUNK_ARGS[@]}" \
-    ${push_only[@]+"${push_only[@]}"} ${DEL_EXCL[@]+"${DEL_EXCL[@]}"} \
-    $DELETE $DRYRUN | tee -a "$ACTLOG"
+  # Shared knowledge (2026-10-31): one writer per file, enforced here. Each machine pushes only
+  # its owner's items and its own client-name files; the consolidation overlay and the folder
+  # READMEs only from the publisher. Without this, the stale copy of a colleague's item we
+  # pulled this morning would be pushed back over his newer edit — the 09-18 failure again.
+  if [[ "$root" == "changes" ]]; then
+    _kc="$LOCAL_DATA/changes/tools/knowledge_capture/knowledge_capture.py"
+    _kowner="$(python3 "$_kc" owner 2>/dev/null || true)"
+    _kmach="$(python3 "$_kc" machine 2>/dev/null || true)"   # file-name-safe form of MACHINE_NAME
+    push_only+=( --exclude "knowledge/*" --exclude "sanitise-names.d/*" )
+    [[ -n "$_kowner" ]] && push_only+=( --include "knowledge/${_kowner}/*.md" )
+    [[ -n "$_kmach" ]] && push_only+=( --include "sanitise-names.d/*-${_kmach}.txt"
+                                       --include "sanitise-names.d/*-${_kmach}-*.txt" )
+    [[ "$MACHINE_ROLE" == "publisher" ]] && push_only+=( --include "knowledge/_consolidation/*.md"
+                                                        --include "knowledge/README.md" )
+    unset _kc _kowner _kmach
+  fi
+  # LOCAL_ONLY_ARGS repeated last: a later --include above must never re-admit _capture/.
+  ROOT_ARGS=( ${filters[@]+"${filters[@]}"} "${JUNK_ARGS[@]}" "${LOCAL_ONLY_ARGS[@]}"
+              ${push_only[@]+"${push_only[@]}"} "${LOCAL_ONLY_ARGS[@]}" ${DEL_EXCL[@]+"${DEL_EXCL[@]}"} )
   unset filters push_only
+  return 0
+}
+
+# ─── Overwrite guard v2: every key under the synced roots (2026-11-26) ────────────────
+#
+# The hub guard above covers seven files. Every other key was last-writer-wins, and between 11-20 and 11-24 a
+# machine that had not pulled pushed its stale copies of a teammate's ticket docs back over his edits three times
+# (a teammate's incident review, 2026-11-25). Nothing on the pushing machine looked wrong.
+#
+# One list-objects-v2 per root gives LastModified + ETag for every key; _sync_guard.py classifies each key the
+# bucket changed since this machine last saw it (base record in .guard-seen/<machine>.tsv, else the START of the
+# last successful --go pull):
+#   we did not touch it  -> our copy is merely STALE: skipped (--exclude) and reported, the rest of the push goes on
+#   we edited it too     -> a real two-sided edit: REFUSED (exit 4) — merge, then --mark-merged <root>/<path>
+# Byte-identical copies are never a collision. --allow-clobber uploads the refused set (stale files stay skipped).
+GUARD_PY="./_sync_guard.py"
+GUARD_ON=0
+if [[ -r "$GUARD_PY" ]] && command -v python3 >/dev/null 2>&1; then GUARD_ON=1; fi
+[[ -n "${GUARD_SKEW_MARGIN:-}" ]] && export GUARD_SKEW_MARGIN     # optional override from config.env (seconds)
+GUARD_TMP="$(mktemp -d)"                       # removed by _act_finish
+GUARD_MANIFEST="./.guard-seen/${MACHINE_NAME}.tsv"   # local only: .tsv is in no FILTERS include list
+_guard_common=( --bucket "$BUCKET" --prefix "$PREFIX" --profile "$SYNC_PROFILE" --region "$REGION"
+                --local "$LOCAL_DATA" --ledger "${ACTIVITY_DIR:-./_activity}/${MACHINE_NAME}.jsonl"
+                --manifest "$GUARD_MANIFEST"
+                --exempt "changes/s3-sync/_activity/${MACHINE_NAME}.jsonl" )   # our own ledger: single writer
+# More than one root in scope: list the whole prefix ONCE (6 s for 14k keys) instead of once per root (~2 s each).
+[[ ${#SYNC_ROOTS[@]} -gt 1 ]] && _guard_common+=( --cache "$GUARD_TMP/listing.json" )
+[[ -z "$DRYRUN" ]] && _guard_common+=( --write )
+
+if [[ ${#MARK_MERGED[@]} -gt 0 ]]; then
+  [[ $GUARD_ON -eq 1 ]] || { echo "--mark-merged needs $GUARD_PY and python3" >&2; exit 2; }
+  _mm=()
+  for _k in "${MARK_MERGED[@]}"; do _mm+=( --key "$_k" ); done
+  _mo="$(python3 "$GUARD_PY" resolve "${_guard_common[@]}" "${_mm[@]}")" || { printf '%s\n' "$_mo" >&2; echo "⛔ --mark-merged failed" >&2; exit 1; }
+  while IFS=$'\t' read -r _k _a _b; do
+    [[ "$_k" == RESOLVED ]] && echo ">>> marked merged (the bucket copy now counts as seen): $_a"
+    [[ "$_k" == WOULD-RESOLVE ]] && echo ">>> dry run: would mark merged $_a (nothing recorded; repeat with --go)"
+  done <<<"$_mo"
+fi
+
+GUARD_CONFLICTS=()
+GUARD_STALE=0
+GUARD_FAIL=0
+if [[ $GUARD_ON -eq 1 ]]; then
+  echo ">>> overwrite guard: what changed in the bucket since this machine last saw it"
+  _i=0
+  for root in "${SYNC_ROOTS[@]}"; do
+    _i=$((_i+1))
+    _del_for_root "$root"; _root_args "$root"
+    : > "$GUARD_TMP/excl.$_i"
+    python3 "$GUARD_PY" push "${_guard_common[@]}" --root "$root" -- ${ROOT_ARGS[@]+"${ROOT_ARGS[@]}"} \
+      > "$GUARD_TMP/out.$_i" 2> "$GUARD_TMP/err.$_i" && _grc=0 || _grc=$?
+    while IFS=$'\t' read -r _k _a _b _c; do
+      case "$_k" in
+        SINCE) [[ "$_b" == none ]] && echo "    $_a: no recorded --go pull on this machine — every differing file counts as a two-sided edit" ;;
+        STALE)
+          GUARD_STALE=$((GUARD_STALE+1)); printf '%s\n' "$_b" >> "$GUARD_TMP/excl.$_i"
+          [[ $GUARD_STALE -le 25 ]] && echo "    skip  $root/$_a  (changed in the bucket, untouched here)"
+          ;;
+        CONFLICT) GUARD_CONFLICTS+=( "$root/$_a  ($_c)" ) ;;
+        ERROR) GUARD_FAIL=1; echo "⛔ guard: $_b" >&2 ;;
+      esac
+    done < "$GUARD_TMP/out.$_i"
+    if [[ $_grc -ne 0 && $GUARD_FAIL -eq 0 ]]; then
+      GUARD_FAIL=1; tail -3 "$GUARD_TMP/err.$_i" | sed 's/^/   /' >&2
+    fi
+    # Windows/Git Bash argv is small: too many skips means "pull first", not a 30 KB command line.
+    _bytes="$(wc -c < "$GUARD_TMP/excl.$_i" | tr -d ' ')"
+    _cap=400000; declare -f _del_excl_argv_cap >/dev/null 2>&1 && _cap="$(_del_excl_argv_cap)"
+    if [[ $((_bytes * 2)) -gt $_cap ]]; then
+      GUARD_FAIL=1
+      echo "⛔ guard: $root has too many stale files to skip one by one ($_bytes bytes of excludes). Pull first: ./data-pull.sh --go" >&2
+    fi
+  done
+  [[ $GUARD_STALE -gt 25 ]] && echo "    ... and $((GUARD_STALE-25)) more"
+  if [[ $GUARD_STALE -gt 0 ]]; then
+    echo ">>> $GUARD_STALE stale file(s) NOT uploaded: someone changed them after this machine last pulled, and"
+    echo "    this machine did not. Uploading ours would revert theirs. ./data-pull.sh --go brings their version."
+  fi
+  if [[ $GUARD_FAIL -eq 1 ]]; then
+    if [[ -z "$DRYRUN" ]]; then
+      _act_status="refused"
+      echo "⛔ REFUSED: the overwrite guard could not run (see above), so this push cannot know what it would overwrite." >&2
+      echo "   If the token expired: aws sso logout && aws sso login" >&2
+      exit 4
+    fi
+    echo ">>> ⚠️  overwrite guard failed — a real push would refuse (exit 4)." >&2
+  fi
+  if [[ ${#GUARD_CONFLICTS[@]} -gt 0 ]]; then
+    if [[ "$ALLOW_CLOBBER" -eq 1 ]]; then
+      echo ">>> --allow-clobber: uploading ${#GUARD_CONFLICTS[@]} file(s) edited on both sides — theirs is REPLACED:"
+      printf '     %s\n' "${GUARD_CONFLICTS[@]}"
+    else
+      echo "" >&2
+      echo "⛔ REFUSED: ${#GUARD_CONFLICTS[@]} file(s) were edited BOTH here and in the bucket since this machine last pulled:" >&2
+      printf '     %s\n' "${GUARD_CONFLICTS[@]}" >&2
+      echo "" >&2
+      echo "   Pushing would replace their edit with yours. The answer is a MERGE, not a winner:" >&2
+      echo "   1. See theirs:  aws s3 cp s3://$BUCKET/$PREFIX/<root>/<path> - --profile $PROFILE | diff - $LOCAL_DATA/<root>/<path>" >&2
+      echo "   2. Fold what they added into your copy." >&2
+      echo "   3. Mark it merged and push:  $0 --go --mark-merged <root>/<path>" >&2
+      echo "      (--allow-clobber uploads ALL of them unmerged; bucket versioning keeps theirs for 30 days.)" >&2
+      if [[ -z "$DRYRUN" ]]; then
+        _act_status="refused"
+        exit 4
+      fi
+      echo ">>> (dry run — continuing so you can still see the file list)" >&2
+    fi
+  fi
+else
+  echo ">>> ⚠️  overwrite guard v2 not available ($GUARD_PY or python3 missing) — only hub files are checked." >&2
+fi
+
+_i=0
+for root in "${SYNC_ROOTS[@]}"; do
+  _i=$((_i+1))
+  _del_for_root "$root"; _root_args "$root"
+  GX=()
+  if [[ -f "$GUARD_TMP/excl.$_i" ]]; then
+    while IFS= read -r _p; do [[ -n "$_p" ]] && GX+=( --exclude "$_p" ); done < "$GUARD_TMP/excl.$_i"
+  fi
+  _rlog="$GUARD_TMP/sync.$_i"
+  if [[ $ROOT_RESTRICTED -eq 1 ]]; then
+    echo ">>> $root  (refresh_queue/ only — the publisher owns the rest)"
+    aws s3 sync "$LOCAL_DATA/$root" "s3://$BUCKET/$PREFIX/$root" \
+      --profile "$SYNC_PROFILE" --region "$REGION" \
+      ${ROOT_ARGS[@]+"${ROOT_ARGS[@]}"} ${GX[@]+"${GX[@]}"} \
+      $DRYRUN | tee -a "$ACTLOG" "$_rlog"
+    KG_RESTRICTED=1
+  else
+    echo ">>> $root"
+    aws s3 sync "$LOCAL_DATA/$root" "s3://$BUCKET/$PREFIX/$root" \
+      --profile "$SYNC_PROFILE" --region "$REGION" \
+      ${ROOT_ARGS[@]+"${ROOT_ARGS[@]}"} ${GX[@]+"${GX[@]}"} \
+      $DELETE $DRYRUN | tee -a "$ACTLOG" "$_rlog"
+  fi
+  # What we just uploaded becomes this machine's base for those keys, so our own upload is never mistaken
+  # for a teammate's edit on the next run.
+  if [[ -z "$DRYRUN" && $GUARD_ON -eq 1 ]]; then
+    python3 "$GUARD_PY" record "${_guard_common[@]}" --log "$_rlog" --dir push >/dev/null \
+      || echo "⚠️  guard: could not record the uploads of $root" >&2
+  fi
 done
+
 
 if [[ "$KG_RESTRICTED" -eq 1 ]]; then
   echo ">>> done — every root pushed; knowledge-graph/ limited to refresh_queue/ (see above)."

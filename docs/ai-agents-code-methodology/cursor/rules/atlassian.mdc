@@ -14,3 +14,4 @@ A ticket status table refreshed from Jira is report-only unless this machine is 
 
 Full procedure (setup, exit codes, examples): `.cursor/skills/atlassian/SKILL.md`. Collecting service-run evidence
 (source, generated artefact, result JSON, logs) is a different tool: `.cursor/skills/evidence/SKILL.md`.
+Seeing a document before/after a fix in the real preview page, locally (needs local setup): `.cursor/skills/preview/SKILL.md`.

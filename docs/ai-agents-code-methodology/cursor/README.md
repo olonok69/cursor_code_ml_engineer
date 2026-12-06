@@ -9,11 +9,12 @@ Parent guide: [`../CURSOR_ADAPTATION.md`](../CURSOR_ADAPTATION.md).
 | Path | Purpose |
 |---|---|
 | `mcp.json.example` | Project MCP: CodeGraph, Serena, Playwright, Context7 |
-| `rules/*.mdc` | Always-applied methodology rules (lean), plus `atlassian.mdc` (agent-requested, not always-applied) |
-| `skills/*/SKILL.md` | `kg`, `kg-refresh`, `methodology-plan`, `sanitise-diff`, `day`, `atlassian` (read-only Jira/Confluence), `evidence` (read-only run-evidence capture) |
+| `rules/*.mdc` | Always-applied methodology rules (lean, incl. `no-agent-attribution.mdc`), plus `atlassian.mdc` (agent-requested, not always-applied) |
+| `skills/*/SKILL.md` | `kg`, `kg-refresh`, `methodology-plan`, `sanitise-diff`, `day`, `atlassian` (read-only Jira/Confluence; writes stay with a person), `evidence` (read-only run-evidence capture; `discover --list` downloads nothing), `preview` (before/after in the real page; needs local setup), `knowledge-capture` (one-off) |
 | `hooks.json.example` | Optional hard gate: block push/deploy shell |
 | `hooks/block-external-git.ps1` | Hook script for Windows/PowerShell hosts |
 | `AGENTS.md.example` | Optional repo root pointer file |
+| `VERSION.txt` | Kit revision (`2026-12-06.3`); every skill carries the same `version:` line, which `day start` compares |
 
 ## Install (from target repo root)
 

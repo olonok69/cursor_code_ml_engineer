@@ -7,6 +7,7 @@ no en una instrucción.
 | Carpeta | Qué es | Skill que la usa |
 |---|---|---|
 | [`atlassian/`](./atlassian/) | Cliente Jira + Confluence de **solo lectura** (`atl.py`) y el único camino de escritura, a una página de Confluence, con confirmación humana (`confluence_write.py`) | [`atlassian`](../../skills-plugins/.cursor/skills/atlassian/SKILL.md) |
+| [`activity_ledger.py`](./activity_ledger.py) | Una línea por ejecución de herramienta (`tool:atl`, …) en el *ledger* de actividad de la máquina — misma forma que los eventos de pull/push, sin argumentos (un id de ticket o de página puede nombrar a un cliente). Nunca hace fallar a la herramienta. `activity.sh` muestra la última herramienta usada por máquina. `ACTIVITY_LEDGER=off` lo desactiva | `day status` |
 | [`evidence/`](./evidence/) | El núcleo reutilizable de la captura de evidencia de una ejecución: elegir la **versión de S3** que una ejecución usó de verdad, cliente AWS de solo lectura, limpieza de URLs firmadas | [`evidence`](../../skills-plugins/.cursor/skills/evidence/SKILL.md) |
 
 ```bash
@@ -77,10 +78,14 @@ siguiente.
   `Enabled` o hay una regla de expiración: sin versiones antiguas, "la fuente tal y como estaba" deja
   de existir y la herramienta lo dice en vez de devolver la actual.
 - **Solo lectura por construcción**: [`awsro.py`](./evidence/awsro.py) envuelve cada cliente boto3 y
-  rechaza todo lo que no sea `get_/list_/describe_/head_/filter_log_events`; otro test escanea los
-  módulos buscando métodos que escriben.
+  rechaza todo lo que no sea `get_/list_/describe_/head_/filter_log_events` — también los métodos
+  privados como `_make_api_call` (alcanzan cualquier operación, escrituras incluidas) y los
+  paginadores de operaciones que no son de lectura; otro test escanea los módulos buscando métodos
+  que escriben.
 - **Las líneas de log llevan URLs pre-firmadas** con credenciales temporales:
-  [`scrub.py`](./evidence/scrub.py) las limpia antes de escribir nada a disco (log, manifiesto, resumen).
+  [`scrub.py`](./evidence/scrub.py) las limpia antes de escribir nada a disco (log, manifiesto, resumen),
+  en las dos formas de firma (SigV4 `X-Amz-*` y SigV2 `AWSAccessKeyId=…&Signature=…`), sin
+  distinguir mayúsculas.
 - **`discover --list`** cuenta y agrupa fallos por firma (`regla:tipo:mensaje`, con ids enmascarados)
   sin descargar nada. Existe porque la primera pasada real encontró ~240 ejecuciones problemáticas en
   24 h: un `discover` que descarga habría saltado su propio límite cada mañana. Es lo que corre el

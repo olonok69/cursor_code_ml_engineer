@@ -77,6 +77,12 @@ Use Copilot as an implementation and evidence engine, not an autopilot.
    - Write an explicit plan and get agreement.
 5. TDD gate:
    - Add failing test first, then minimal fix, then green.
+   - Once the test is confirmed RED it is frozen: removing an assert, loosening an expected value
+     or adding skip/xfail needs the human's explicit, recorded approval. Check with the
+     test-integrity gate (`scripts/test_integrity_gate.py --base <red-sha>`).
+   - For pure helpers over input shapes, add a property test whose generators include boundary
+     values (empty, one character, token at start/end, maximum length); plant the bug once and
+     confirm it goes red before trusting it (add `hypothesis` as a dev dependency if needed).
 6. Outbound gate:
    - Reproduce fixed contract output in the real runtime path.
 7. Handover:

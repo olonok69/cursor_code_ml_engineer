@@ -21,14 +21,18 @@
 3. **Regression vs. pre-existing** — repro on prior baseline.
 4. **Investigate** — CodeGraph → Serena → oracle `_diag_*.py` before spending the model on diagnosis.
 5. **Plan** — Cursor **Plan mode**; explicit human agreement; rejected options written down.
-6. **Implement** — Agent mode; TDD RED → GREEN; minimal change.
+6. **Implement** — Agent mode; TDD RED → GREEN; minimal change. Once RED, the test is **frozen**:
+   removing an assert, loosening an expected value or adding skip/xfail needs the human's explicit,
+   recorded approval (`test_integrity_gate.py --base <red-sha>`, in
+   [`../../docs/ai-agents-code-methodology/scripts/`](../../docs/ai-agents-code-methodology/scripts/)).
 7. **Verify** — unit + scoped + regression; outbound (**five checks**): validate the instrument ·
    wrapper · local JSON (member list, not a total) · Docker image · look at the output.
 8. **Document** — write-once under `data/changes/`.
 9. **Sanitise** — skill `sanitise-diff` on **added** lines of the staged diff.
 10. **Handoff** — the agent does **not** push/PR/deploy unless explicitly asked (hook
     `block_external` / rules). Prepares branch + handover.
-11. **Bot review + persist** — triage findings; `FOLLOWUPS` / `PLAYBOOK`; skill `kg-refresh` if applicable.
+11. **Bot review + persist** — triage findings; `FOLLOWUPS` / `PLAYBOOK`; each durable lesson as a
+    **knowledge item** (one file, with a `domain`) in the shared record; skill `kg-refresh` if applicable.
 
 ## Cost per stage (same philosophy)
 

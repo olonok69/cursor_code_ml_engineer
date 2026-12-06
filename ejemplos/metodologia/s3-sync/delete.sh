@@ -8,6 +8,14 @@
 #   ./delete.sh [--go] --from FILE "<reason>"             # one path per line, one confirmation
 #   ./delete.sh --list                                    # current deletions
 #   ./delete.sh --check                                   # deleted files that are back in the bucket (report only)
+#   ./delete.sh --find <prefix-under-data>                # exact keys in the bucket under that prefix (read only)
+#   ./delete.sh --record-only --find <prefix>             # keys under it that are gone but still have versions
+#
+# ⚠️ Never type a path by hand: build it from a listing (`--find ... > list.txt`, then `--from list.txt`). macOS file
+# names carry U+202F before "PM", which a typed key does not match (2026-10-12). Since 2026-12-06 a path that is not
+# an exact key (delete) or an exact versioned key (--record-only) is refused.
+# --record-only takes md5 + size from the newest NONCURRENT version of the key (bucket versioning keeps 30 days),
+# so other machines' identical copies are moved aside on their next pull. No version left = no checksum recorded.
 #
 # Publisher only, and only while this machine holds the baton. Single files only — no wildcards, no folders.
 # Why: `aws s3 sync` cannot express "deleted on purpose", so a deletion reached nobody and the next push from any
@@ -19,7 +27,7 @@ source ./config.env
 [[ -r ./_activity_log.sh ]] && source ./_activity_log.sh || true
 source ./_deletions.sh
 
-GO=0; MODE=delete; FROM=""; ACTION=""
+GO=0; MODE=delete; FROM=""; ACTION=""; FIND=""
 POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -29,11 +37,62 @@ while [[ $# -gt 0 ]]; do
     --from) shift; FROM="${1:-}" ;;
     --list) ACTION=list ;;
     --check) ACTION=check ;;
+    --find) shift; FIND="${1:-}"; ACTION=find ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) POS+=( "$1" ) ;;
   esac
   shift
 done
+
+# _last_version <key>: the newest version (not a delete marker) of EXACTLY this key, as "etag<TAB>size<TAB>version-id".
+# rc 0 = the key has history (fields empty if only delete markers are left), 1 = no history at all, 2 = listing failed.
+_last_version() {
+  local out
+  out="$(PYTHONUTF8=1 PYTHONIOENCODING=utf-8 aws s3api list-object-versions --bucket "$BUCKET" --prefix "$1" \
+           --output json --profile "$PROFILE" --region "$REGION" 2>/dev/null)" || return 2
+  printf '%s' "$out" | python3 -c '
+import json, sys
+key = sys.argv[1]
+d = json.loads(sys.stdin.read() or "{}")
+vs = [v for v in d.get("Versions") or [] if v.get("Key") == key]
+ms = [m for m in d.get("DeleteMarkers") or [] if m.get("Key") == key]
+if not vs and not ms:
+    sys.exit(1)
+if not vs:
+    print("\t\t"); sys.exit(0)
+v = max(vs, key=lambda v: v.get("LastModified", ""))
+print("%s\t%s\t%s" % (v.get("ETag", "").strip(chr(34)), v.get("Size", ""), v.get("VersionId", "")))
+' "$1"
+}
+
+if [[ "$ACTION" == "find" ]]; then
+  [[ -n "$FIND" && "$FIND" != /* && "$FIND" != *..* ]] || { echo "usage: $0 [--record-only] --find <prefix-under-data>" >&2; exit 2; }
+  if [[ "$MODE" == record ]]; then
+    out="$(PYTHONUTF8=1 PYTHONIOENCODING=utf-8 aws s3api list-object-versions --bucket "$BUCKET" --prefix "$PREFIX/$FIND" \
+             --output json --profile "${READ_PROFILE:-$PROFILE}" --region "$REGION")" || { echo "listing failed — re-login and retry" >&2; exit 5; }
+    # keys whose newest entry is a delete marker: gone from the bucket, history still there
+    printf '%s' "$out" | python3 -c '
+import json, sys
+pre = sys.argv[1] + "/"
+d = json.loads(sys.stdin.read() or "{}")
+for m in d.get("DeleteMarkers") or []:
+    if m.get("IsLatest") and m.get("Key", "").startswith(pre):
+        print(m["Key"][len(pre):])
+' "$PREFIX" | sort -u
+  else
+    out="$(PYTHONUTF8=1 PYTHONIOENCODING=utf-8 aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$PREFIX/$FIND" \
+             --output json --profile "${READ_PROFILE:-$PROFILE}" --region "$REGION")" || { echo "listing failed — re-login and retry" >&2; exit 5; }
+    printf '%s' "$out" | python3 -c '
+import json, sys
+pre = sys.argv[1] + "/"
+d = json.loads(sys.stdin.read() or "{}")
+for o in d.get("Contents") or []:
+    if o.get("Key", "").startswith(pre):
+        print(o["Key"][len(pre):])
+' "$PREFIX"
+  fi
+  exit 0
+fi
 
 if ! deletions_fetch "${READ_PROFILE:-$PROFILE}"; then exit 5; fi
 if ! TOMB="$(deletions_py tombstoned)"; then exit 5; fi
@@ -133,12 +192,29 @@ PY
           --output text --profile "$PROFILE" --region "$REGION" 2>/dev/null || true)"
   case "$MODE" in
     delete)  [[ -n "$head" ]] || { echo "REFUSED: $p is not in the bucket (use --record-only)" >&2; exit 3; } ;;
-    record)  [[ -z "$head" ]] || { echo "REFUSED: $p is still in the bucket (drop --record-only)" >&2; exit 3; } ;;
+    record)  [[ -z "$head" ]] || { echo "REFUSED: $p is still in the bucket (drop --record-only)" >&2; exit 3; }
+             lv="$(_last_version "$key")" && lrc=0 || lrc=$?
+             [[ $lrc -ne 2 ]] || { echo "REFUSED: could not list the versions of $p — re-login and retry." >&2; exit 3; }
+             [[ $lrc -eq 0 ]] || { echo "REFUSED: no version of exactly '$p' in the bucket — take the key from a listing: ./delete.sh --record-only --find \"$(dirname "$p")/\"" >&2; exit 3; } ;;
     restore) grep -qxF "$p" <<<"$TOMB" || { echo "REFUSED: $p is not a recorded deletion" >&2; exit 3; } ;;
   esac
 
   md5=null; size=null; ver=null
-  if [[ "$MODE" != restore ]]; then
+  if [[ "$MODE" == record ]]; then
+    # The newest noncurrent version is what the other machines pulled, so its checksum is the one that matches their
+    # copies. Our local file comes second (it may carry an unpushed edit).
+    lv_etag="$(awk -F'\t' '{print $1}' <<<"$lv")"; lv_size="$(awk -F'\t' '{print $2}' <<<"$lv")"; lv_ver="$(awk -F'\t' '{print $3}' <<<"$lv")"
+    if [[ -n "$lv_size" ]]; then
+      size="$lv_size"; [[ -n "$lv_etag" && "$lv_etag" != *-* ]] && md5="\"$lv_etag\""   # multipart ETags are not md5s
+      ver="\"$lv_ver\""
+      echo "    checksum: md5 ${md5//\"/} size $size — from the last bucket version $lv_ver"
+    elif [[ -f "$LOCAL_DATA/$p" ]]; then
+      md5="\"$(_del_md5 "$LOCAL_DATA/$p")\""; size="$(_del_size "$LOCAL_DATA/$p")"
+      echo "    checksum: md5 ${md5//\"/} size $size — from this machine's copy (no bucket version left)"
+    else
+      echo "    no checksum recorded: no bucket version left and no local copy. Other machines' copies will be kept and flagged."
+    fi
+  elif [[ "$MODE" != restore ]]; then
     if [[ -f "$LOCAL_DATA/$p" ]]; then
       md5="\"$(_del_md5 "$LOCAL_DATA/$p")\""; size="$(_del_size "$LOCAL_DATA/$p")"
     elif [[ -n "$head" ]]; then

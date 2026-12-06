@@ -3,6 +3,7 @@ name: methodology-plan
 description: >-
   Fill the methodology planning template after inbound triage and cheap
   investigation. Use in Plan mode before writing production code.
+version: 2026-12-06.3
 ---
 
 # methodology-plan
@@ -39,10 +40,11 @@ Issue: <tracker-id> - <short title>
 4) Fix shape (general-case)
 - Structural class addressed: <class>
 - Why not instance-specific: <one sentence>
+- Contract rule: <comply | revise | record> + case tag if applicable
 - Options considered (incl. rejected): <bullets>
 
 5) Verification plan
-- RED test: <test id>
+- RED test: <test id> (record the RED commit sha — its assertions are frozen; test-integrity gate `--base <red-sha>` before GREEN)
 - Scoped suite: <command>
 - Regression suite: <command>
 - Contract output repro: <command/path>

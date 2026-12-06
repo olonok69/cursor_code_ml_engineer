@@ -19,6 +19,7 @@ Set up a reliable AI agent workflow (Cursor **or** GitHub Copilot) with:
 | **GitHub Copilot** | `COPILOT_ADAPTATION.md` | `scripts/bootstrap-new-repo.ps1` |
 
 Shared methodology (both paths): `README.md`, `TECHNICAL.md`.
+Revision of this pack: `2026-12-06.3` — what changed since the previous one in `METHODOLOGY_REVISION.md`.
 
 ## Fast path — Cursor (30–60 minutes)
 

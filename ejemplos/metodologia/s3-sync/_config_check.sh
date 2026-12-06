@@ -27,6 +27,25 @@ _cfg_fail() {
 for _v in BUCKET PREFIX REGION PROFILE READ_PROFILE LOCAL_DATA MACHINE_NAME MACHINE_ROLE; do
   [[ -n "${!_v:-}" ]] || _cfg_fail "\$$_v is not set"
 done
+
+# Joiner review 2026-10-30: two ways a config looks right and is not. A template value never replaced
+# ("<short-name-for-this-machine>") passed and wrote a ghost ledger under that name; a file saved
+# with Windows line endings puts a hidden \r into every value, and the error then names a path that
+# looks correct. Both get their own message, not the "predates the sync model" one.
+for _v in BUCKET PREFIX REGION PROFILE READ_PROFILE LOCAL_DATA MACHINE_NAME MACHINE_ROLE; do
+  if [[ "${!_v}" == *$'\r'* ]]; then
+    echo "" >&2
+    echo "✖ config.env has Windows (CRLF) line endings: \$$_v ends in a hidden \\r." >&2
+    echo "  Fix it in WSL with:  sed -i 's/\\r\$//' config.env   (and set your editor to LF)" >&2
+    exit 2
+  fi
+  if [[ "${!_v}" == *"<"*">"* ]]; then
+    echo "" >&2
+    echo "✖ config.env still has a template placeholder: \$$_v=\"${!_v}\"." >&2
+    echo "  Replace it with your own value (MACHINE_NAME: something distinctive; it shows up in shared state)." >&2
+    exit 2
+  fi
+done
 unset _v
 
 for _a in SYNC_ROOTS JUNK_ARGS; do
