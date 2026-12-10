@@ -36,6 +36,19 @@ counterpart of the Claude Code course — same structure, same sanitized example
   (507 nodes · 35 communities) and where it hooks into the methodology — the `kg` / `kg-refresh`
   skills are the **same `SKILL.md`** in Cursor and in Claude Code.
 
+## The series
+
+Same course and same method, applied to six tools. Every volume shares the methodology (revision `2026-12-06.3`) and the ticket graph; what changes is Part 1 and the adaptation of the method to each tool.
+
+| Volume | Tool | Repository |
+|---|---|---|
+| 1 | Claude Code | [`claude_code_ml_engineer`](https://github.com/olonok69/claude_code_ml_engineer) |
+| 2 | Cursor | **this repository** |
+| 3 | Pi | [`pi_code_ml_engineer`](https://github.com/olonok69/pi_code_ml_engineer) |
+| 4 | GitHub Copilot | [`copilot_code_ml_engineer`](https://github.com/olonok69/copilot_code_ml_engineer) |
+| 5 | Codex CLI | [`codex_code_ml_engineer`](https://github.com/olonok69/codex_code_ml_engineer) |
+| 6 | OpenClaw | [`openclaw_code_ml_engineer`](https://github.com/olonok69/openclaw_code_ml_engineer) |
+
 ## Contents
 
 | File | What it is |

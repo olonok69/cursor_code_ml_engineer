@@ -465,6 +465,9 @@ is added and it goes into the `PLAYBOOK`.
 
 🗣️ *"The agent orchestrates and that's where the inference lives; the expensive part concentrates in plan/code/verify, not in searching."*
 
+Since revision 2026-12-06.3 step 6 is a gate: the RED test is frozen and a script checks it.
+🗣️ *"Since December, once a test is RED it is frozen: if the agent loosens it to go green, a gate stops it and only the human can approve it."*
+
 ---
 
 ## 9. The method's tools
@@ -689,6 +692,9 @@ from a ticket or a PR; moving degenerates into archiving everything; and each pe
 
 🗣️ *"And when the durable trail goes from one machine to a team, a new question appears that didn't
 exist before: the agent has to know which machine it's on before it acts."*
+
+Guard v2: if a file was edited on both sides, the tool stops (push `exit 4`, pull `exit 6`) and the human merges.
+🗣️ *"The guard protects every file in both directions; a conflict is merged, not won."*
 
 ---
 
