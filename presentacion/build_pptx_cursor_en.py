@@ -656,7 +656,7 @@ def slide_14(prs):
          "What the agent can do: Read/Edit/Shell/Grep + Task + mcp__*. "
          "Governed by permissions.json (mcpAllowlist)."),
         ("2", "Skills",
-         ".cursor/skills/<n>/SKILL.md with frontmatter name+description. "
+         ".cursor/skills/<n>/SKILL.md: name+description (+ kit version). "
          "Auto-selected by description."),
         ("3", "Interop with Claude Code",
          "Cursor also reads .claude/skills/ — the SAME SKILL.md works in both "
@@ -846,7 +846,7 @@ def slide_21(prs):
     card(slide, 6.8, 3.4, 5.85, 2.05, "The human owns", [
         "Go/no-go decisions and scope",
         "Every external action: push, PR, deploy",
-        "Plan approval",
+        "Approving the plan — and any weakened test",
     ], GREEN, 1.15)
     line(slide, 0.72, 5.62, 11.9, 0.5, [
         R("Tool-agnostic:  ", 11.5, ACCENT, True),
@@ -866,12 +866,12 @@ def slide_22(prs):
         ("3", "Regression vs. pre-existing (prove it)", True),
         ("4", "Investigate: cheap deterministic oracle", False),
         ("5", "Plan mode → explicit human agreement", True),
-        ("6", "Implement: TDD RED → GREEN, minimal", False),
+        ("6", "Implement: RED frozen → GREEN, minimal", True),
         ("7", "Verify: outbound gate ×5 (instrument → list → image → look)", True),
         ("8", "Document — each thing once", False),
         ("9", "Sanitize — added lines (skill sanitise-diff)", False),
         ("10", "Handoff: the human does push / PR", False),
-        ("11", "Bugbot/bot review + persist lessons", True),
+        ("11", "Bot review + lessons as knowledge items (domain)", True),
     ]
     for i, (number, text, gate) in enumerate(steps):
         x = 0.7 if i < 6 else 6.85
@@ -907,8 +907,8 @@ def slide_23(prs):
          "Serena + CodeGraph (MCP) locate the detector; a deterministic _diag_pdf.py "
          "gives the cause: NO LLM."),
         ("Fix + verify",
-         "RED test → structural fix (not client) → no-op regression + local contract "
-         "(wrapper) + inside the deployed image."),
+         "RED test (frozen: integrity gate) → structural fix → no-op regression + "
+         "contract (wrapper) + deployed image."),
         ("Handoff",
          "Skill sanitise-diff → human does push/PR. Bugbot finds one more case → "
          "test + PLAYBOOK."),
@@ -1113,7 +1113,7 @@ def slide_30(prs):
     card(slide, 6.8, 2.0, 5.85, 2.55, "B · Day to day: S3-backed record", [
         "Narrow scope: changes/**/*.md + graph (no client data)",
         "Write via sync; read via READ-ONLY mount",
-        "Dry-run by default; guard BOTH directions (you clobber without --delete too)",
+        "Guard v2 per file: pull keeps yours (exit 6), push refuses (exit 4)",
         "ONE publisher. Derived is per file, not per folder",
     ], GREEN, 1.65)
     card(slide, 0.7, 4.7, 11.95, 1.5,
@@ -1121,7 +1121,8 @@ def slide_30(prs):
              "Each machine declares MACHINE_NAME + MACHINE_ROLE (publisher | contributor)",
              "AGENTS.md points to IDENTITY.md — the session reads its role BEFORE acting "
              "(otherwise a contributor republishes the graph)",
-         ], ACCENT, 0.55)
+             "Deleting from the store = delete.sh (publisher): leaves a tombstone every machine honours",
+         ], ACCENT, 0.8)
     quote(slide, "When the durable trail moves from one machine to a team, the agent "
                  "must know which machine it is on before acting.")
 

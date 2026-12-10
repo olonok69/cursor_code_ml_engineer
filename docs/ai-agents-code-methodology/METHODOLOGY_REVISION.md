@@ -48,6 +48,6 @@ shared record of the team that runs it day to day; this folder is a genericised 
 
 ## Where to look next
 
-- Decks are **not** rebuilt in this revision: the pending slide changes are listed in
-  [`../../presentacion/_PENDING_DECK_UPDATE_2026-12-06.md`](../../presentacion/_PENDING_DECK_UPDATE_2026-12-06.md).
+- Decks were rebuilt for this revision on 2026-12-10 (still 36 slides): slides 14, 21, 22, 23 and 30 carry
+  the frozen RED gate, knowledge items, guard v2 and tombstones; the speaker guides narrate them.
 - Cursor surface map and install: [`CURSOR_ADAPTATION.md`](CURSOR_ADAPTATION.md), [`cursor/README.md`](cursor/README.md).

@@ -461,6 +461,9 @@ izquierda → se añade el test y va al `PLAYBOOK`.
 
 🗣️ *"El agente orquesta y es donde vive la inferencia; lo caro se concentra en plan/código/verify, no en buscar."*
 
+Desde la revisión 2026-12-06.3 el paso 6 es una puerta: el test en RED se congela y un script lo comprueba.
+🗣️ *"Desde diciembre, cuando un test está en RED queda congelado: si el agente lo afloja para ponerlo verde, una puerta lo para y solo el humano lo aprueba."*
+
 ---
 
 ## 9. Las herramientas del método
@@ -682,6 +685,9 @@ desde un ticket o un PR; moverse degenera en empaquetarlo todo; y cada persona a
 
 🗣️ *"Y cuando el rastro durable pasa de una máquina a un equipo, aparece una pregunta nueva que no
 existía: el agente tiene que saber en qué máquina está antes de actuar."*
+
+Guardia v2: si un fichero se editó en los dos lados, la herramienta se para (push `exit 4`, pull `exit 6`) y el humano fusiona.
+🗣️ *"El guardia protege cada fichero en las dos direcciones; un conflicto se fusiona, no se gana."*
 
 ---
 
